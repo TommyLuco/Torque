@@ -1,0 +1,71 @@
+# Torque tuning. Shared by torque-gui.py, torque-ensure.sh, torque-sidecar.sh and both
+# daemons. Every key is live: the GUI saves this file and sends SIGHUP, so a
+# change is applied on the next tick without restarting the bridge or LMU.
+# Values are normalized unless a unit is named. 0 disables an effect.
+
+# ---- Master / game torque ------------------------------------------------
+GAIN=1.000
+DC=0.000
+SLEW=60000.000
+# Proxy low-force lift: GAMMA reshapes the torque curve, MINFORCE lifts values
+# below the rim's breakaway so small forces are still felt at speed.
+MINFORCE=0.080
+GAMMA=1.000
+# Overall strength: multiplies every constant torque LMU sends (1.8 = +80%).
+BOOST=1.800
+# Soft knee: above KNEE the curve is compressed towards full scale instead of
+# hitting a flat ceiling. 1.000 keeps the hard clip; ~0.55 makes heavy cornering
+# keep building instead of saturating.
+KNEE=1.000
+# Gains for the effects LMU sends itself (periodic rumble, ramps).
+RUMBLE_GAIN=1.000
+RAMP_GAIN=1.000
+# Rumble / scrub ramps instead of snapping: time constant in ms. 0 = instant.
+RELEASE=120.000
+
+# ---- Auto-center ---------------------------------------------------------
+AUTOCENTER=0.550
+DAMPER=0.080
+
+# ---- Kerb / rumble strips -------------------------------------------------
+# Body accel above KERB_THRESH m/s^2, KERB_SPAN m/s^2 to full. KERB_FLOOR is the
+# minimum texture on surface 5 so a strip is felt even when the body is calm.
+KERB=1.200
+KERB_THRESH=12.000
+KERB_SPAN=18.000
+KERB_FREQ=28.000
+KERB_SPEED=8.000
+KERB_FLOOR=0.650
+# Level = (KERB_BASE + roughness * KERB_AMP) * KERB.
+KERB_BASE=400.000
+KERB_AMP=12000.000
+
+# ---- Grass, dirt, gravel -------------------------------------------------
+# SURFACE is the shared off-track gain; GRASS (surfaces 2-3) and GRAVEL
+# (surface 4) scale their own texture on top of it.
+SURFACE=1.600
+GRASS=1.000
+GRAVEL=1.000
+SURFACE_FREQ=24.000
+
+# ---- Impacts -------------------------------------------------------------
+# Accel above IMPACT_THRESH m/s^2 or a speed drop over IMPACT_DROP km/h, held
+# for IMPACT_MS, no more often than IMPACT_COOL ms.
+IMPACT=1.000
+IMPACT_THRESH=30.000
+IMPACT_DROP=1.500
+IMPACT_MS=180.000
+IMPACT_COOL=500.000
+
+# ---- Slide / scrub -------------------------------------------------------
+# Front slip angle over SLIP_THRESH deg, SLIP_SPAN deg to full strength.
+SLIP=1.000
+SLIP_THRESH=1.500
+SLIP_SPAN=5.000
+SLIP_FREQ=28.000
+
+# ---- Wheelspin / traction ------------------------------------------------
+SPIN=1.000
+SPIN_THRESH=1.200
+SPIN_FREQ=18.000
+TRACTION=0.550

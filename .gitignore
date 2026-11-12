@@ -1,0 +1,18 @@
+# Rust build output: `make check` and `make dist` write here.
+/torque/target/
+
+# Release staging: archives, unpacked trees, build and test logs.
+# Publish archives as GitHub Releases instead of committing them.
+/dist/
+
+# Python bytecode and caches from the reference implementation in spike/.
+__pycache__/
+*.pyc
+
+# Local tooling state.
+.freebuff/
+
+# Internal notes: planning brief, decision log, release history.
+/BRIEF-packaging.md
+/DECISIONS.md
+/CHANGELOG.md
