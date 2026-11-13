@@ -4,6 +4,7 @@
 //! always after a timestamped backup, and only while Steam is closed.
 
 use std::fs;
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -14,13 +15,35 @@ use crate::paths::{self, Result};
 pub const APP_ID: &str = "2399420";
 pub const GAME_COMM: &str = "Le Mans Ultima";
 
+/// Put a spawned Steam helper in its own session.
+///
+/// Without this the helper, and everything Steam starts from it, inherits the
+/// caller's session and process group. When Torque asked Steam to start LMU
+/// and Steam was not up yet, `steam` *becomes* the Steam client, so the game
+/// showed up as part of the Torque process: a quit or a signal aimed at Torque
+/// could reach it. `setsid` also drops the controlling terminal, so closing the
+/// panel or its terminal leaves the game running.
+fn detach(command: &mut Command) {
+    unsafe {
+        command.pre_exec(|| {
+            if libc::setsid() < 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+}
+
 /// Ask Steam to start LMU. Returns as soon as Steam has been asked.
 pub fn launch_game() -> Result<()> {
-    Command::new("steam")
+    let mut command = Command::new("steam");
+    command
         .args(["-applaunch", APP_ID])
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(Stdio::null());
+    detach(&mut command);
+    command
         .spawn()
         .map(|_| ())
         .map_err(|error| format!("cannot ask Steam to launch LMU: {error}"))
@@ -383,6 +406,7 @@ fn start_steam() {
         .stdin(Stdio::null())
         .stdout(handle.as_ref().map(|file| Stdio::from(file.try_clone().unwrap())).unwrap_or_else(Stdio::null))
         .stderr(handle.map(Stdio::from).unwrap_or_else(Stdio::null));
+    detach(&mut process);
     let _ = process.spawn();
 }
 

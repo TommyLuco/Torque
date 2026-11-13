@@ -28,7 +28,7 @@ install time or at run time.
 
 One line, in the folder you downloaded the archive to:
 
-    tar -xzf torque-1.1.0-linux-x86_64.tar.gz && ./torque-1.1.0-linux-x86_64/install.sh
+    tar -xzf torque-1.1.1-linux-x86_64.tar.gz && ./torque-1.1.1-linux-x86_64/install.sh
 
 That unpacks it and installs it for your user only. Running the same line again
 upgrades in place and keeps your profiles, tuning and Steam setup. If you would
