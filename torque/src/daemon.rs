@@ -21,8 +21,11 @@ static SIDECAR_BYTES: &[u8] = include_bytes!("../vendor/torque-auto");
 
 fn install_one(dir: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf> {
     let path = dir.join(name);
-    if let Ok(meta) = fs::metadata(&path) {
-        if meta.len() == bytes.len() as u64 {
+    // Compare the contents, not just the length: a rebuilt daemon can have
+    // exactly the size of the one already extracted, and a length check then
+    // kept the old binary running after an upgrade.
+    if let Ok(existing) = fs::read(&path) {
+        if existing == bytes {
             return Ok(path);
         }
     }

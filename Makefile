@@ -1,8 +1,9 @@
 # Torque release and development helpers.
 #
 # Users never run this: the shipped archive contains a prebuilt binary.
-# Everything builds in the pinned Debian 12 image so the glibc floor is 2.36
-# and the same file runs on Debian 12, Ubuntu 22.04 and every newer desktop.
+# Everything builds in the pinned Debian 12 image, and `make verify` holds the
+# binary to glibc 2.35 so the same file runs on Ubuntu 22.04 and every newer
+# desktop. The build image itself ships 2.36; the gate is the older floor.
 #
 #   make daemons   build (and embed) the two C daemons
 #   make check     codegen parity + tests, inside the container

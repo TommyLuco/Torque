@@ -1,5 +1,6 @@
-# Build the Torque daemons. The GUI and shell scripts run these binaries
-# directly from spike/, so keep the output names unchanged.
+# Build the Torque daemons on their own, for development and debugging. The
+# shipped binaries are built by tools/build-daemons.sh from these sources and
+# embedded in the Rust program, so keep the output names unchanged.
 #
 #   make            build both daemons
 #   make proxy      build only the virtual-wheel proxy

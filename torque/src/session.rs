@@ -1,9 +1,9 @@
 //! Session setup: resolve the wheel, materialise the profile and make sure the
 //! bridge is running before the game starts.
 //!
-//! This replaces `torque-ensure.sh` + `torque-sidecar.sh` + `torque-wheels.py --env` and
-//! keeps their observable behaviour: idempotent, never starts the panel, prints
-//! the profile it picked, and leaves the game nothing but the virtual wheel.
+//! This replaces the 1.0 launcher scripts and the device resolver, keeping
+//! their observable behaviour: idempotent, never starts the panel, prints the
+//! profile it picked, and leaves the game nothing but the virtual wheel.
 
 use std::collections::HashMap;
 use std::fs;

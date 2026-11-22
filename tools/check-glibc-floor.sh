@@ -1,13 +1,14 @@
 #!/bin/bash
 # Fail when a shipped binary needs a newer glibc than the release baseline.
 #
-# Baseline: GLIBC_2.36 (Debian 12). Ubuntu 22.04 ships 2.35, so the real gate
-# is 2.35 for anything we claim runs there; the build image pins 2.36 and the
-# check reports the highest version actually referenced.
+# Baseline: GLIBC_2.35, the oldest desktop the README promises (Ubuntu 22.04).
+# The build image is Debian 12 (glibc 2.36), so linking there is fine only while
+# the highest version actually referenced stays at 2.35 or below; the check
+# reports that highest version for every binary.
 set -euo pipefail
 
 max_major="${TORQUE_GLIBC_MAJOR:-2}"
-max_minor="${TORQUE_GLIBC_MINOR:-36}"
+max_minor="${TORQUE_GLIBC_MINOR:-35}"
 status=0
 
 for bin in "$@"; do

@@ -62,7 +62,7 @@ pub fn bin_home() -> Result<PathBuf> {
     }
 }
 
-/// Profiles, tuning and panel settings. Unchanged from the Python app (R11).
+/// Profiles, tuning and panel settings. Unchanged from 1.0 (R11).
 pub fn config_dir() -> Result<PathBuf> {
     let dir = config_home()?.join(DATA_DIR_NAME);
     migrate_legacy_config(&dir);

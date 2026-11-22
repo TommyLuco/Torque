@@ -5,10 +5,6 @@
 # Publish archives as GitHub Releases instead of committing them.
 /dist/
 
-# Python bytecode and caches from the reference implementation in spike/.
-__pycache__/
-*.pyc
-
 # Local tooling state.
 .freebuff/
 

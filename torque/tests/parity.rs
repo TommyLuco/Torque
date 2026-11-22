@@ -1,11 +1,10 @@
 //! Parity between the single tuning source, the generated Rust table and the
-//! behaviour reference in spike/ (D6).
+//! C daemons in spike/ (D6).
 //!
-//! The reference files are read as data, never modified. A drift in a key,
-//! default or range fails the test instead of shipping a panel that edits a
-//! setting the daemons spell differently.
+//! The C sources and the seed tuning file are read as data, never modified. A
+//! drift in a key, default or range fails the test instead of shipping a panel
+//! that edits a setting the daemons spell differently.
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
@@ -41,34 +40,6 @@ fn source_rows() -> Vec<(String, f64, f64, f64)> {
     rows
 }
 
-/// Pull `"KEY": number` pairs out of one dict literal in the Python reference.
-fn python_dict(text: &str, marker: &str, stop: &str) -> BTreeMap<String, Vec<f64>> {
-    let start = text.find(marker).expect("dict marker") + marker.len();
-    let end = text[start..].find(stop).expect("dict end") + start;
-    let body = &text[start..end];
-    let mut values = BTreeMap::new();
-    for line in body.lines() {
-        let line = line.trim();
-        let Some(rest) = line.strip_prefix('"') else {
-            continue;
-        };
-        let Some((key, tail)) = rest.split_once('"') else {
-            continue;
-        };
-        let tail = tail.trim_start();
-        if !tail.starts_with(':') {
-            continue;
-        }
-        let numbers: Vec<f64> = tail[1..]
-            .split(|ch: char| !(ch.is_ascii_digit() || ch == '.' || ch == '-'))
-            .filter(|part| !part.is_empty() && *part != "-")
-            .filter_map(|part| part.parse::<f64>().ok())
-            .collect();
-        values.insert(key.to_string(), numbers);
-    }
-    values
-}
-
 #[test]
 fn generated_table_matches_the_source() {
     let rows = source_rows();
@@ -87,53 +58,6 @@ fn generated_table_matches_the_source() {
         );
         assert!((spec.min - min).abs() < 1e-9, "{key}: min drifted");
         assert!((spec.max - max).abs() < 1e-9, "{key}: max drifted");
-    }
-}
-
-#[test]
-fn keys_and_defaults_match_the_python_reference() {
-    let text = fs::read_to_string(spike("torque_gui/tuning.py")).expect("tuning.py");
-    let defaults = python_dict(&text, "DEFAULTS = {", "\n}\n");
-    let ranges = python_dict(&text, "RANGES = {", "\n}\n");
-
-    let mut rust_defaults = BTreeMap::new();
-    let mut rust_ranges = BTreeMap::new();
-    for spec in tuning::TUNE_SPECS {
-        rust_defaults.insert(spec.key.to_string(), spec.default);
-        rust_ranges.insert(spec.key.to_string(), (spec.min, spec.max));
-    }
-
-    for (key, numbers) in &defaults {
-        let Some(value) = numbers.first() else { continue };
-        let ours = rust_defaults
-            .get(key)
-            .unwrap_or_else(|| panic!("{key} exists in tuning.py but not in tuning.conf"));
-        assert!(
-            (ours - value).abs() < 1e-9,
-            "{key}: Rust default {ours} != Python {value}"
-        );
-    }
-    for key in rust_defaults.keys() {
-        assert!(
-            defaults.contains_key(key),
-            "{key} is in tuning.conf but missing from tuning.py"
-        );
-    }
-
-    for (key, numbers) in &ranges {
-        if key == "INVERT" {
-            continue;
-        }
-        let Some((low, high)) = numbers.first().zip(numbers.get(1)) else {
-            continue;
-        };
-        let ours = rust_ranges
-            .get(key)
-            .unwrap_or_else(|| panic!("{key} has a range in tuning.py but not in tuning.conf"));
-        assert!(
-            (ours.0 - low).abs() < 1e-9 && (ours.1 - high).abs() < 1e-9,
-            "{key}: Rust range {ours:?} != Python ({low}, {high})"
-        );
     }
 }
 

@@ -1,140 +1,46 @@
-# Torque — live Torque bridge (first working slice)
+# Torque — C daemons and tuning reference
 
-## GUI control panel
-Start everything from the desktop control panel:
-
-    ./spike/torque-gui.py
-
-It starts and stops the stack, edits the shared settings in
-`spike/torque-tune.conf`, shows live telemetry/events, and can pulse the wheel for
-a quick output check. The **Invert Torque** button flips the bridge's force
-direction without restarting: it writes `INVERT` to the tuning file and signals
-both daemons. It changes the bridge output only; LMU's saved controller profile
-is left alone. The installed menu entry is **Torque** under Utilities; the
-source launcher is `spike/torque-gui.desktop`.
+This directory holds the two C daemons' sources plus the low-level probes used
+while they were written. The shipped program is the Rust app in `torque/`; it
+builds these sources, embeds the binaries and extracts them at runtime, so
+nothing here is started by hand during normal use. There is no Python in the
+project: the panel, the profile resolver and the Steam setup are Rust.
 
 ## Build the daemons
-The two C daemons and the shared telemetry reader are built from source with:
 
     make -C spike
 
-That rebuilds `spike/uinput-ff-proxy` and `spike/torque-auto`, which is what the
-GUI, the Steam wrapper and the scripts run. `make -C spike clean` removes them.
-The window, tuning model, system helpers and shared widgets live in
-`spike/torque_gui/`; process and pidfile helpers for the scripts live in
-`spike/torque-lib.sh`.
+That writes `spike/uinput-ff-proxy` and `spike/torque-auto`, useful for
+debugging against a real wheel. The release build uses
+`tools/build-daemons.sh`, which compiles the same sources into
+`torque/vendor/` with per-user paths and checks their glibc floor.
+
+## What the two daemons are
+
+`uinput-ff-proxy` creates a virtual wheel with the same VID/PID, axes, buttons
+and FF capabilities as the real one, forwards input to it, and forwards every
+FF effect it receives to the real wheel. No wheel is compiled in: the node, the
+identity the game sees and the correction backend all come from the profile the
+app materialises into `TORQUE_*` variables, so the same build drives a G29, a
+T300 or a direct-drive base.
+
+`torque-auto` is the sidecar that adds what a driver cannot render itself. It is
+only started for wheels whose driver needs it (the profile says so).
 
 ## Check what the tuning does
-`./spike/torque-tune-check.py` sweeps every setting across its range and prints
-the force it produces for a stated probe, with no game and no wheel movement.
-`--speed 0` shows the standstill torque curve; `--strict` exits non-zero if a
-lever has no effect. The bottom of the report reads the bridge logs and says
-whether the running daemons loaded the file and which effect types actually
-arrive, and warns when a daemon predates its rebuilt binary. It mirrors the
-daemons' formulas, so treat a row as a prediction, not as a measurement of the
-rim.
 
-## What is running
-`uinput-ff-proxy` creates a virtual wheel with the same VID/PID, axes, buttons and
-FF capabilities as the real one, forwards input to it, and forwards every FF
-effect it receives to the real wheel. No wheel is compiled in: the node, the
-identity the game sees and the correction backend all come from the profile, so
-the same build drives a G29, a T300 or a direct-drive base. On this machine the
-G29 profile presents the short name `Logitech G29` because LMU keys its saved
-wheel bindings to that name.
+    cargo run --bin torque-tune-check
 
-## Other wheels and profiles
-The **WHEEL & PROFILE** card at the top of the panel lists what is plugged in
-and which profile claims it, and switching either entry selects that setup. A
-profile is the whole per-wheel contract, stored as JSON in
-`~/.config/torque/profiles/`:
-
-- `match` - vendor, product, name prefix and kernel driver it applies to
-- `virtual` - the identity the game should see; empty means "keep the wheel's
-  own name", which is right for anything a game has not seen before
-- `backend` - how the correction layer has to behave for that wheel's driver
-- `game` - the game-side profile bits (LMU's wheel entry name prefix)
-- `tune` - the force settings, i.e. what the TUNING card edits
-
-Three profiles ship seeded: **Logitech G29** (your current tuning, constant-force
-bridge), **Wheel with native force feedback** (hid-universal-pidff, hid-tmff2,
-hid-fanatecff, hid-logitech-hidpp) and **Generic wheel** (fallback that uses the
-constant path every FF driver renders). Selection is automatic unless you pin
-one; **Save profile** keeps a tuned setup of your own, **Export profile** writes
-the active one out to a `.json` file, and **Load profile** brings one in from such
-a file (hand-written or copied from another machine).
-
-The backend is what makes a new wheel work without code:
-
-| Situation | What the profile switches |
-| --- | --- |
-| Driver only draws constants (`hid-lg4ff` through `ff-memless`) | textures and auto-center are synthesised as constants |
-| Driver renders periodic/condition effects itself | game effects pass through, and the sidecar is not started at all |
-| Driver implements gain | the game's gain is forwarded instead of the bridge overriding it |
-| Hardware centering is wanted | the wheel's own `FF_AUTOCENTER` is left alone |
-| Torque needs mirroring | `INVERT` starts at the profile's value, and the Invert Torque button still flips it live |
-
-Switching profile does not touch the daemons' code or the game install: the
-profile is materialised into `~/.config/torque/tune.conf` plus a few `TORQUE_*`
-variables when the bridge starts. `spike/torque-tune.conf` remains as the fallback
-and as the seed for the G29 profile.
-
-The shell scripts ask rather than guess:
-
-    ./spike/torque-wheels.py --list        # detected wheels, nodes, driver, range
-    ./spike/torque-wheels.py --env         # what the launchers export
-    ./spike/torque-wheels.py --json        # resolved profile + wheel
-    ./spike/torque-wheels.py --select native
-    ./spike/torque-wheels.py --auto
-
-The bridge can be started by the GUI or full launcher, and the Steam wrapper
-starts it automatically when needed. While Torque is open, it also watches for
-LMU's Steam launch and starts `torque-ensure.sh` automatically. The Steam launch
-option remains useful when Torque is closed and for hiding the physical wheel
-before Proton starts. Check it with:
-
-    ./spike/torque-status.sh
-
-## Launch LMU through the bridge
-The normal Steam **Play** button only uses the bridge when this game's Steam
-launch option is configured once:
-
-    /var/home/fred/Projects/Torque/spike/lmu-run.sh %command%
-
-`lmu-run.sh` calls `torque-ensure.sh` before Proton starts. That starts the proxy
-and sidecar if they are not already running, then gives the game only the
-virtual wheel. The Steam launch does **not** open Torque. The game sees
-`Logitech G29`, loads the existing steering bindings, creates its three Torque
-effects, and the proxy starts them on the physical wheel.
-
-Torque can be opened separately at any time to monitor or tune a Steam launch;
-the GUI detects an externally started LMU. The GUI's **Launch LMU** button is
-optional and uses the same launcher path.
-
-## Feel it now (no game)
-Hold the wheel and run:
-
-    ./spike/test-force.sh 0x5000 2000
-
-That is a 2 s constant force at ~63% level. Stop the proxy at any time with:
-
-    ./spike/torque-stop.sh
-
-## If you launch from Steam
-1. Quit LMU completely. This is only needed the first time, to change Steam's
-   launch option.
-2. Steam → Le Mans Ultimate → Properties → Launch Options, paste:
-
-       /var/home/fred/Projects/Torque/spike/lmu-run.sh %command%
-
-3. Launch LMU normally, get in the car, and keep LMU focused. The wrapper starts
-   the bridge; leave Torque closed if you want. Open it later to monitor tuning.
-
-`lmu-run.sh` hides the real wheel's `event3`/`hidraw0` inside the game sandbox,
-exposes the virtual wheel, and works inside Steam's Proton runtime via the host
-`bwrap` at `/run/host/usr/bin/bwrap`. It never starts the Torque GUI.
+Every setting is swept across its range while the rest stay at the tuning file's
+values, and each row prints the force it predicts for a stated probe. `--speed 0`
+shows the standstill torque curve; `--strict` exits non-zero if a lever has no
+effect. The bottom of the report reads the daemon logs and says whether the
+running bridge loaded the file, which effect types actually arrive, and warns
+when a daemon predates the extracted binary. The rows mirror the formulas below,
+so treat a row as a prediction, not as a measurement of the rim.
 
 ## Auto-center
+
 hid-lg4ff reports `FF_SPRING`/`FF_DAMPER` but renders effects through
 `ff-memless`, which only draws constant, periodic and ramp effects. A spring
 effect therefore uploads and starts without error and then does nothing. The
@@ -153,7 +59,16 @@ return fully to the middle, without making the wheel stiff while driving. The
 extra push scales with the Auto-center slider, so 0 really is off and every
 setting in between has a distinct force.
 
+The force also follows grip. LMU's aligning torque is what centres the rim, so
+the part that disappears when the tyres let go is exactly the centring cue: the
+sidecar applies more of the Auto-center slider the less grip there is — the
+slider itself at full grip, up to 1.75× of it once the tyre has gone, capped at
+a full-scale slider so it cannot saturate the motor or fight the counter-steer.
+The grip loss it follows is the same measure the weight below uses, so the two
+channels agree about how much grip is left.
+
 ## Weight when grip goes
+
 LMU's steering torque is derived from tyre self-aligning torque, so the rim goes
 light exactly when the fronts stop working: a crest, a weight transfer, cold
 tyres, or simply past the limit. The player then adds lock with no cue that the
@@ -208,7 +123,7 @@ the very small forces, and the wheel's own driver centering spring is still on.
 The bridge switches the hardware spring off (`FF_AUTOCENTER 0`) so the game owns
 the rim, which is why the software replacement has to carry this itself.
 
-Environment overrides for `torque-auto`, set from the profile by `torque-sidecar.sh`:
+Environment overrides for `torque-auto`, set from the active profile by the app:
 
     TORQUE_AUTO_EVENT=/dev/input/eventN  # wheel node, from detection
     TORQUE_AUTOCENTER_MODE=constant      # constant | spring | both | off
@@ -219,19 +134,21 @@ Environment overrides for `torque-auto`, set from the profile by `torque-sidecar
     TORQUE_INVERT=1                      # startup default; INVERT in the tuning file wins
 
 `constant` is the default and the only mode that works on this wheel. The status
-line in `/tmp/torque-auto.log` ends in `ac=<level>` so you can confirm the force
-is being applied.
+line in the sidecar log ends in `ac=<level>` so you can confirm the force is
+being applied. Logs live in `~/.local/state/torque/logs/` (`uinput.log`,
+`auto.log`).
 
 ## Confirm traffic
+
 While driving:
 
-    tail -f /tmp/torque-uinput.log
+    tail -f ~/.local/state/torque/logs/uinput.log
 
 You should see `UPLOAD` and `START` lines as LMU sends its three Torque effects
 (steering vibe, alternate vibe, jolt) plus the main steering torque. LMU
 re-uploads its torque on every physics tick, so by default the proxy prints one
-representative line per second for each of those and suppresses the rest.For the complete per-update stream, start the bridge with `TORQUE_VERBOSE=1`, for
-example `TORQUE_VERBOSE=1 ./spike/torque-ensure.sh`.
+representative line per second for each of those and suppresses the rest. For
+the complete per-update stream, start the bridge with `TORQUE_VERBOSE=1`.
 
 The `stats:` line also reports the torque range the bridge actually sent since
 the previous line (`out=lo..hi` in effect counts). A range that collapses
@@ -241,10 +158,10 @@ direction change is never rate-limited, because at ~80 uploads a second a cap on
 the way back would keep the rim chasing zero through every fast direction
 change, which is exactly where the wheel has to be loaded.
 
-## Current status
-- LMU creates `torque steering vibe`, `alternate torque steering vibe`, and `torque jolt`
-  and activates all three; the proxy maps and starts all three on the real wheel.
-- The proxy log should show `UPLOAD` and `START` lines and `effects=3`.
-- This slice is pass-through, not yet filtered. The tuning chain and UI are next.
-- Effects are started when uploaded so the wheel works even if the game does not
-  deliver separate playback events. This can produce a hold in menus.
+## The other probes here
+
+`ff-probe`, `ffkick`, `ffkick2`, `hidspy` and `uhid-*` are standalone C tools
+used to discover the wheel's behaviour; they are not part of the product.
+`test-force.sh` pulses the wheel through a running bridge using `ffkick2`.
+`torque-status.sh`, `torque-stop.sh` and `torque-stop-all.sh` are shell helpers
+for a bridge started by hand from this directory.

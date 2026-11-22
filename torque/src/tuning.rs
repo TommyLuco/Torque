@@ -1,8 +1,8 @@
 //! The tuning model: keys, ranges, defaults, the file format and display.
 //!
 //! The table is generated from `tuning/tuning.conf`, which is also checked
-//! against the C daemons and the Python reference by `tests/parity.rs`, so a
-//! key can never drift between the two implementations (D6).
+//! against the C daemons by `tests/parity.rs`, so a key can never drift
+//! between the two implementations (D6).
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -81,7 +81,7 @@ pub fn read(path: &Path) -> Values {
     }
 }
 
-/// The tuning file as the daemons and the Python panel already read it.
+/// The tuning file in the flat format the daemons read.
 pub fn render(values: &Values) -> String {
     let mut out = String::from(
         "# Torque tuning. Shared by the bridge daemons and the panel.\n\

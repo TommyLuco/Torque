@@ -10,7 +10,7 @@ if ! command -v cargo >/dev/null 2>&1; then
     echo "== installing build toolchain (first run only) =="
     apt-get update -qq
     apt-get install -y -qq --no-install-recommends \
-        ca-certificates curl gcc libc6-dev make file binutils python3 >/dev/null
+        ca-certificates curl gcc libc6-dev make file binutils >/dev/null
     curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o /tmp/rustup.sh
     sh /tmp/rustup.sh -y --default-toolchain stable --profile minimal >/dev/null
 fi

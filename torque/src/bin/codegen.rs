@@ -4,8 +4,8 @@
 //!   cargo run --bin torque-codegen            # write src/generated.rs
 //!   cargo run --bin torque-codegen -- --check # fail when it is out of date
 //!
-//! The parity test uses the same parser, so the data file, the table and the
-//! C/Python reference can never drift silently (D6).
+//! The parity test uses the same parser, so the data file, the table and the C
+//! daemons can never drift silently (D6).
 
 use std::env;
 use std::fs;

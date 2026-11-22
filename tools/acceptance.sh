@@ -110,7 +110,7 @@ check "su - tester -c '$H/.local/bin/torque doctor' >/dev/null 2>&1" "doctor exi
 # matches, and under `pipefail` the producer's SIGPIPE then looks like a
 # failure. Command exit status still has to be zero for the output to exist.
 su - tester -c "$H/.local/bin/torque --version" >"$OUT" 2>&1
-check "grep -q '^torque 1.1.1$' '$OUT'" "--version works"
+check "grep -q '^torque 1.2.0$' '$OUT'" "--version works"
 su - tester -c "$H/.local/bin/torque profiles" >"$OUT" 2>&1
 check "grep -q g29 '$OUT'" "profiles seeded in ~/.config/torque"
 check "su - tester -c '$H/.local/bin/torque wheels' >/dev/null" "wheels runs without a device"

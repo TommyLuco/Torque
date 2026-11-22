@@ -28,7 +28,7 @@ install time or at run time.
 
 One line, in the folder you downloaded the archive to:
 
-    tar -xzf torque-1.1.1-linux-x86_64.tar.gz && ./torque-1.1.1-linux-x86_64/install.sh
+    tar -xzf torque-1.2.0-linux-x86_64.tar.gz && ./torque-1.2.0-linux-x86_64/install.sh
 
 That unpacks it and installs it for your user only. Running the same line again
 upgrades in place and keeps your profiles, tuning and Steam setup. If you would
@@ -92,9 +92,10 @@ buttons and four columns of live tuning are visible at once.
   **Save profile** and **Export profile** for moving a setup between machines.
   The note under the selectors says how the profile treats the wheel.
 - **Tuning**: every slider in four columns, grouped MASTER, AUTO-CENTER, IMPACT,
-  KERB / RUMBLE and SLIDE / SPIN. A slider moves live in the panel; press
-  **Apply** to save it and signal the daemons without restarting the game. Click
-  a value to type an exact number — percentages, `1.50×`, `6k u/s`, `5.4 km/h`.
+  KERB / RUMBLE and SLIDE / SPIN. A slider is saved and signalled to the
+  daemons as soon as you let go, without restarting the game; **Apply** saves a
+  number you typed. Click a value to type an exact number — percentages,
+  `1.50×`, `6k u/s`, `5.4 km/h`.
   **Invert FFB** flips the force direction immediately.
 - **Session** and **Recent FFB events** each show a one-line summary with a
   **Details** fold: process IDs, virtual and physical device nodes, telemetry
@@ -207,11 +208,12 @@ Logs are in `~/.local/state/torque/logs` (`uinput.log`, `auto.log`,
 
 ## Coming from the old spike setup
 
-The Python panel, the shell scripts and the `bwrap` launcher are gone. Your
-`~/.config/torque` works unchanged, and a game launch through the new app can
-read the session of a bridge that the old scripts started, so an upgrade does
-not interrupt play. `spike/README-TORQUE.md` is kept as the behaviour reference for
-the old version; do not follow its run instructions.
+The 1.0 Python panel and its shell launchers are gone; the project is C and Rust
+only, with no interpreter involved at build or run time. Your `~/.config/torque`
+works unchanged, and a game launch through the app can read the session of a
+bridge that an older launcher started, so an upgrade does not interrupt play.
+`spike/` now holds the C daemons' sources, the probes used to write them and
+the behaviour notes in `spike/README-TORQUE.md`.
 
 ## Files
 
@@ -223,14 +225,14 @@ The source repository adds:
 | `torque/` | the Rust program: panel, CLI, Steam and session handling |
 | `torque/vendor/` | the two C daemons, embedded into the binary |
 | `tuning/tuning.conf` | the single source of the tuning table |
-| `spike/` | the original Python/C version, kept as the behaviour reference |
+| `spike/` | the C daemons' sources, probes and behaviour reference |
 | `tools/` | container, daemon build, release and acceptance scripts |
 
 ## Build from source
 
-Releases build inside the pinned Debian 12 container, so the binary keeps a
-glibc 2.35 floor and the same file runs on Debian 12, Ubuntu 22.04 and every
-newer desktop.
+Releases build inside the pinned Debian 12 container, so the binary needs no
+newer than glibc 2.35 and the same file runs on Debian 12, Ubuntu 22.04 and
+every newer desktop.
 
     make check      # rebuild the C daemons, check codegen, run the tests
     make dist       # dist/torque-<version>-linux-x86_64.tar.gz and its sha256

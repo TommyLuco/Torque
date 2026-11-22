@@ -1191,20 +1191,21 @@ impl App {
             let mut values = std::mem::take(&mut self.values);
             let mut dirty = self.dirty;
             let mut edit: Option<&'static str> = None;
+            let mut released = false;
             let gap = 14.0_f32;
             let column = ((ui.available_width() - gap * 3.0) / 4.0).max(205.0);
 
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
-                tune_section(ui, "MASTER", 2, column, gap, &mut values, &mut dirty, &mut edit);
-                tune_section(ui, "AUTO-CENTER", 1, column, gap, &mut values, &mut dirty, &mut edit);
-                tune_section(ui, "IMPACT", 1, column, gap, &mut values, &mut dirty, &mut edit);
+                tune_section(ui, "MASTER", 2, column, gap, &mut values, &mut dirty, &mut edit, &mut released);
+                tune_section(ui, "AUTO-CENTER", 1, column, gap, &mut values, &mut dirty, &mut edit, &mut released);
+                tune_section(ui, "IMPACT", 1, column, gap, &mut values, &mut dirty, &mut edit, &mut released);
             });
             ui.add_space(5.0);
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = gap;
-                tune_section(ui, "KERB / RUMBLE", 2, column, gap, &mut values, &mut dirty, &mut edit);
-                tune_section(ui, "SLIDE / SPIN", 2, column, gap, &mut values, &mut dirty, &mut edit);
+                tune_section(ui, "KERB / RUMBLE", 2, column, gap, &mut values, &mut dirty, &mut edit, &mut released);
+                tune_section(ui, "SLIDE / SPIN", 2, column, gap, &mut values, &mut dirty, &mut edit, &mut released);
             });
 
             self.values = values;
@@ -1218,7 +1219,10 @@ impl App {
                     };
                 }
             }
-            if apply {
+            // The card tells the user a slider applies live, so letting go of
+            // one has to save and signal the daemons there and then; Apply
+            // stays for values typed into the dialog.
+            if apply || (released && dirty) {
                 self.save_tune(true);
             }
 
@@ -1715,6 +1719,7 @@ fn tune_section(
     values: &mut Values,
     dirty: &mut bool,
     edit: &mut Option<&'static str>,
+    released: &mut bool,
 ) {
     let span = span.max(1);
     let block = column * span as f32 + gap * (span - 1) as f32;
@@ -1742,7 +1747,9 @@ fn tune_section(
                     ui.spacing_mut().item_spacing.y = 2.0;
                     for (index, spec) in rows.iter().enumerate() {
                         if (index / per_column.max(1)).min(span - 1) == col {
-                            slider_row(ui, spec, values, dirty, edit);
+                            if slider_row(ui, spec, values, dirty, edit) {
+                                *released = true;
+                            }
                         }
                     }
                 });
@@ -1751,14 +1758,17 @@ fn tune_section(
     });
 }
 
+/// One tuning slider. Returns true on the frame a gesture finishes (the click,
+/// or the end of a drag), so the panel can send the value to the bridge at once.
 fn slider_row(
     ui: &mut egui::Ui,
     spec: &'static TuneSpec,
     values: &mut Values,
     dirty: &mut bool,
     edit: &mut Option<&'static str>,
-) {
+) -> bool {
     let mut value = values.get(spec.key).copied().unwrap_or(spec.default);
+    let mut finished = false;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         ui.add_sized(
@@ -1782,6 +1792,7 @@ fn slider_row(
             || response.dragged()
             || response.drag_stopped()
             || response.is_pointer_button_down_on();
+        finished = response.clicked() || response.drag_stopped();
         if editing {
             if let Some(pointer) = pointer {
                 let fraction = ((pointer.x - track.left()) / track.width()).clamp(0.0, 1.0);
@@ -1839,6 +1850,7 @@ fn slider_row(
             value_response.on_hover_text("Click to type an exact value.");
         }
     });
+    finished
 }
 
 fn prefill_value(spec: &TuneSpec, value: f64) -> String {

@@ -23,8 +23,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir -p "$out"
 
 # --- telemetry: accept only a mapping that really contains LMU telemetry ---
-python3 "$here/tools/patch-lmu-telemetry.py" \
-    "$spike/lmu-telemetry.c" "$work/lmu-telemetry.c"
+cp "$spike/lmu-telemetry.c" "$work/lmu-telemetry.c"
 grep -q 'telem=+0x' "$work/lmu-telemetry.c"
 
 # The tuning header is included from the sources, so its environment name
@@ -45,7 +44,6 @@ grep -q 'TORQUE_SESSION' "$work/uinput-ff-proxy.c"
 grep -q 'torque_session_path()' "$work/uinput-ff-proxy.c"
 
 # The G29/ff_memless path ignores constant forces uploaded with direction 0.
-python3 "$here/tools/patch-ff-proxy-direction.py" "$work/uinput-ff-proxy.c"
 grep -q 'normalise_direction' "$work/uinput-ff-proxy.c"
 
 # --- auto-center sidecar: per-user telemetry and pid files ------------------

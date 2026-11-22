@@ -1,6 +1,6 @@
 //! The game sandbox: run Proton with only the virtual wheel visible.
 //!
-//! This replaces `lmu-run.sh` + `bwrap`. Every node comes from the running
+//! This replaces the 1.0 `bwrap` launcher. Every node comes from the running
 //! bridge's session file, so no wheel is compiled in.
 
 use std::fs;

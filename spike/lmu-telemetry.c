@@ -79,6 +79,8 @@ static void reset_lmu(void) {
     g_telem_base = 0;
 }
 
+static size_t find_telem_base(const unsigned char *buf, size_t len);
+
 static int find_lmu(void) {
     DIR *d = opendir("/proc");
     if (!d) return -1;
@@ -95,7 +97,8 @@ static int find_lmu(void) {
         char comm[64] = { 0 };
         ssize_t n = read(cf, comm, sizeof comm - 1);
         close(cf);
-        if (n <= 0 || strncmp(comm, "Le Mans Ultimat", 15) != 0) continue;
+        if (n <= 0 || (strncmp(comm, "Le Mans Ultimat", 15) != 0 &&
+                       strncmp(comm, "PluginsAdapter", 14) != 0)) continue;
 
         snprintf(path, sizeof path, "/proc/%d/maps", pid);
         FILE *mf = fopen(path, "r");
@@ -121,7 +124,17 @@ static int find_lmu(void) {
                     }
                 }
             }
-            if (!ok) {
+            size_t base = 0;
+            if (ok) {
+                unsigned char *buf = malloc((size_t)(b - a));
+                if (buf) {
+                    ssize_t full = pread(mfd, buf, (size_t)(b - a), (off_t)a);
+                    if (full == (ssize_t)(b - a))
+                        base = find_telem_base(buf, (size_t)(b - a));
+                    free(buf);
+                }
+            }
+            if (!ok || base == 0) {
                 close(mfd);
                 continue;
             }
@@ -131,9 +144,9 @@ static int find_lmu(void) {
             g_pid = pid;
             g_addr = a;
             g_map_size = (size_t)(b - a);
-            g_telem_base = 0;
-            fprintf(stderr, "telemetry: LMU_Data pid=%d addr=0x%lx size=0x%lx\n",
-                    pid, a, b - a);
+            g_telem_base = base;
+            fprintf(stderr, "telemetry: LMU_Data pid=%d addr=0x%lx size=0x%lx"
+                    " telem=+0x%zx\n", pid, a, b - a, base);
             return 0;
         }
         fclose(mf);

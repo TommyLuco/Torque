@@ -505,6 +505,13 @@ static int create_virtual(void) {
     fprintf(stderr, "virtual wheel: %s name='%s' ff_bits=%d max_effects=%d\n", ve, name, ff_count, max_effects);
     return 0;
 }
+
+static void normalise_direction(struct ff_effect *e) {
+    if (e->direction == 0 &&
+        (e->type == FF_CONSTANT || e->type == FF_PERIODIC || e->type == FF_RAMP))
+        e->direction = 0x4000;
+}
+
 static void handle_uinput(const struct input_event *ev) {
     if (ev->type == EV_UINPUT) {
         if (ev->code == UI_FF_UPLOAD) {
@@ -521,6 +528,7 @@ static void handle_uinput(const struct input_event *ev) {
             if (m) {
                 double now = now_s();
                 double dt = now - m->last_update;
+                normalise_direction(&pe);
                 if (g_invert) invert_effect(&pe);
                 apply_dc(m, &pe, dt);
                 /* Shape the game's raw level, then slew towards it. Shaping
@@ -548,6 +556,7 @@ static void handle_uinput(const struct input_event *ev) {
                 }
             } else if (g_nmap < MAX_EFFECTS) {
                 pe.id = -1;
+                normalise_direction(&pe);
                 if (g_invert) invert_effect(&pe);
                 shape_level(&pe);
                 if (pe.type == FF_CONSTANT && g_dc > 0) {

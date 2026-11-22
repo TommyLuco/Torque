@@ -15,14 +15,12 @@ use crate::paths::{self, Result};
 pub const APP_ID: &str = "2399420";
 pub const GAME_COMM: &str = "Le Mans Ultima";
 
-/// Put a spawned Steam helper in its own session.
+/// Put a spawned helper in its own session.
 ///
-/// Without this the helper, and everything Steam starts from it, inherits the
-/// caller's session and process group. When Torque asked Steam to start LMU
-/// and Steam was not up yet, `steam` *becomes* the Steam client, so the game
-/// showed up as part of the Torque process: a quit or a signal aimed at Torque
-/// could reach it. `setsid` also drops the controlling terminal, so closing the
-/// panel or its terminal leaves the game running.
+/// Without this the helper, and everything it starts, shares the caller's
+/// session and process group: a quit or a terminal signal aimed at Torque
+/// could reach the game. `setsid` also drops the controlling terminal, so
+/// closing the panel or its terminal leaves the game running.
 fn detach(command: &mut Command) {
     unsafe {
         command.pre_exec(|| {
@@ -34,17 +32,96 @@ fn detach(command: &mut Command) {
     }
 }
 
+/// Give a command no stdio of ours, except an optional log, and detach it.
+fn spawn_with(mut command: Command, log: Option<&fs::File>) -> std::io::Result<std::process::Child> {
+    command.stdin(Stdio::null());
+    match log.and_then(|file| file.try_clone().ok()) {
+        Some(out) => {
+            let err = out.try_clone().ok();
+            command.stdout(Stdio::from(out));
+            command.stderr(match err {
+                Some(err) => Stdio::from(err),
+                None => Stdio::null(),
+            });
+        }
+        None => {
+            command.stdout(Stdio::null());
+            command.stderr(Stdio::null());
+        }
+    }
+    detach(&mut command);
+    command.spawn()
+}
+
+/// Start a program in a transient systemd user scope of its own.
+///
+/// The desktop starts the panel from a transient `app-torque@….service` scope,
+/// so everything Torque starts inherits that cgroup: a Steam client launched
+/// from here, and LMU after it, showed up as part of the Torque process in the
+/// desktop's monitor, and stopping Torque's scope took the game with it. Asking
+/// the user manager for a scope makes the launch independent of Torque.
+///
+/// `None` means the scope could not be created and the caller should launch
+/// plainly instead.
+fn scoped(
+    prefix: &str,
+    program: &str,
+    args: &[String],
+    log: Option<&fs::File>,
+) -> Option<std::process::Child> {
+    let unit = format!(
+        "{prefix}-{}",
+        SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs()
+    );
+    let mut command = Command::new("systemd-run");
+    command.args([
+        "--user",
+        "--scope",
+        "--collect",
+        "--quiet",
+        "--unit",
+        &unit,
+        "--",
+        program,
+    ]);
+    command.args(args);
+    let mut child = spawn_with(command, log).ok()?;
+    // systemd-run refuses a scope within a few milliseconds; while it is still
+    // running the scope exists and the launch is on its way.
+    let deadline = Instant::now() + Duration::from_millis(600);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                return if status.success() { Some(child) } else { None };
+            }
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Ok(None) => return Some(child),
+            Err(_) => return Some(child),
+        }
+    }
+}
+
+/// Start a program detached, in a scope of its own when that is possible.
+fn launch_detached(
+    prefix: &str,
+    program: &str,
+    args: &[String],
+    log: Option<&fs::File>,
+) -> Result<std::process::Child> {
+    if let Some(child) = scoped(prefix, program, args, log) {
+        return Ok(child);
+    }
+    let mut command = Command::new(program);
+    command.args(args);
+    spawn_with(command, log).map_err(|error| format!("cannot start {program}: {error}"))
+}
+
 /// Ask Steam to start LMU. Returns as soon as Steam has been asked.
 pub fn launch_game() -> Result<()> {
-    let mut command = Command::new("steam");
-    command
-        .args(["-applaunch", APP_ID])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    detach(&mut command);
-    command
-        .spawn()
+    let args = vec!["-applaunch".to_string(), APP_ID.to_string()];
+    launch_detached("torque-lmu", "steam", &args, None)
         .map(|_| ())
         .map_err(|error| format!("cannot ask Steam to launch LMU: {error}"))
 }
@@ -391,23 +468,17 @@ fn shutdown() -> Result<bool> {
 }
 
 fn start_steam() {
-    let mut command = steam_command();
-    command.push(String::new());
-    command.pop();
+    let mut words = steam_command();
+    let program = words.remove(0);
     let log = paths::log_file("steam-restart.log").unwrap_or_else(|_| PathBuf::from("/dev/null"));
     let handle = fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(&log)
         .ok();
-    let mut process = Command::new(&command[0]);
-    process
-        .args(&command[1..])
-        .stdin(Stdio::null())
-        .stdout(handle.as_ref().map(|file| Stdio::from(file.try_clone().unwrap())).unwrap_or_else(Stdio::null))
-        .stderr(handle.map(Stdio::from).unwrap_or_else(Stdio::null));
-    detach(&mut process);
-    let _ = process.spawn();
+    // Also in its own scope: the client Torque restarts here is the one every
+    // later Play click launches LMU from.
+    let _ = launch_detached("torque-steam", &program, &words, handle.as_ref());
 }
 
 pub struct Change {

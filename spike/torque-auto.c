@@ -599,11 +599,24 @@ static void update_constant(double ac, double damp, int live) {
         if (g_boost < 1.0) g_boost = 1.0;
     }
 
+    /* How much of the slider is applied follows the grip.
+     *
+     * Auto-center is the one cue that must never be missing: the rim's own
+     * centring comes from the game's aligning torque, and that is exactly what
+     * collapses with grip - past the limit, on cold tyres, over a crest - so
+     * the wheel goes light precisely when a reference under the hands matters
+     * most. The weaker the grip, the more of the Auto-center slider is used:
+     * full grip is the slider itself, a fully lost tyre gets 1.75x of it. It is
+     * capped at a full-scale slider so it cannot saturate the motor and fight
+     * the counter-steer, and a slider at zero stays off. */
+    double ac_grip = ac * (1.0 + 0.75 * g_grip_loss);
+    if (ac_grip > 1.0) ac_grip = 1.0;
+
     if (apos > idle) {
         double a = (apos - idle) / (0.75 - idle);
         if (a > 1.0) a = 1.0;
-        double mag = ac * pow(a, 0.4);
-        double limit = 0.45 * ac;
+        double mag = ac_grip * pow(a, 0.4);
+        double limit = 0.45 * ac_grip;
         if (limit < mag) limit = mag;
         mag *= g_boost;
         if (mag > limit) mag = limit;
@@ -615,7 +628,7 @@ static void update_constant(double ac, double damp, int live) {
            a fixed 0.12 made every setting at or below 0.12 produce exactly the
            same force, so the bottom of the Auto-center range was dead. At 1.00
            this is still exactly the old floor; at 0 there is no force. */
-        double floor_mag = 0.12 * ac;
+        double floor_mag = 0.12 * ac_grip;
         if (mag < floor_mag) mag = floor_mag;
         torque = (pos > 0.0 ? -1.0 : 1.0) * mag;
     }
