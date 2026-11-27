@@ -31,6 +31,8 @@ dist: release
 	mkdir -p dist/$(ARCHIVE)
 	cp torque/target/release/torque dist/$(ARCHIVE)/torque
 	cp install.sh README.md LICENSE dist/$(ARCHIVE)/
+	mkdir -p dist/$(ARCHIVE)/docs
+	cp docs/panel.png dist/$(ARCHIVE)/docs/
 	chmod 755 dist/$(ARCHIVE)/install.sh dist/$(ARCHIVE)/torque
 	tar -C dist -czf dist/$(ARCHIVE).tar.gz $(ARCHIVE)
 	cd dist && sha256sum $(ARCHIVE).tar.gz > $(ARCHIVE).tar.gz.sha256
