@@ -41,6 +41,9 @@ static unsigned long g_addr;
 static size_t g_map_size;
 static size_t g_telem_base;
 static double g_last_tick;
+/* When a fresh sample was last read. A mapping can be open and still stop
+   producing samples; without this the sidecar never looked again. */
+static double g_last_sample;
 static double g_next_scan;
 static double g_last_log;
 static unsigned long g_reads, g_fail;
@@ -81,7 +84,10 @@ static void reset_lmu(void) {
 
 static size_t find_telem_base(const unsigned char *buf, size_t len);
 
-static int find_lmu(void) {
+/* Set while the scan may also accept LMU's helper processes. */
+static int g_want_helpers;
+
+static int scan_lmu(void) {
     DIR *d = opendir("/proc");
     if (!d) return -1;
     struct dirent *de;
@@ -97,8 +103,10 @@ static int find_lmu(void) {
         char comm[64] = { 0 };
         ssize_t n = read(cf, comm, sizeof comm - 1);
         close(cf);
-        if (n <= 0 || (strncmp(comm, "Le Mans Ultimat", 15) != 0 &&
-                       strncmp(comm, "PluginsAdapter", 14) != 0)) continue;
+        int is_game = n > 0 && strncmp(comm, "Le Mans Ultimat", 15) == 0;
+        int is_helper = n > 0 && g_want_helpers &&
+                        strncmp(comm, "PluginsAdapter", 14) == 0;
+        if (!is_game && !is_helper) continue;
 
         snprintf(path, sizeof path, "/proc/%d/maps", pid);
         FILE *mf = fopen(path, "r");
@@ -153,6 +161,19 @@ static int find_lmu(void) {
     }
     closedir(d);
     return -1;
+}
+
+/* The game maps LMU_Data itself, and so do its helpers (the plugin adapter).
+   Taking whichever /proc entry came first meant the sidecar could latch onto a
+   helper whose mapping never advances: `has` stays zero, every read returns "no
+   sample", and auto-center sits at zero for the whole race while the game's
+   own torque still arrives through the proxy. Always try the game first, its
+   helpers second. */
+static int find_lmu(void) {
+    g_want_helpers = 0;
+    if (scan_lmu() == 0) return 0;
+    g_want_helpers = 1;
+    return scan_lmu();
 }
 
 static size_t find_telem_base(const unsigned char *buf, size_t len) {
@@ -214,15 +235,27 @@ int lmu_telemetry_read(struct lmu_telem_sample *out) {
     /* Scanning /proc/maps for the game is expensive; calling it from a 100 Hz
        control loop re-scanned on every iteration while LMU was still starting
        and starved that loop. Retry at most once a second. */
+    double now = now_s();
+    /* An open mapping that has produced nothing for a few seconds is a dead
+       end, not a game without data: the process may have restarted, the map
+       may have been replaced, or the wrong process was picked at startup (see
+       find_lmu). Drop it and look again instead of reporting "no sample" for
+       the rest of the session - that is what left telemetry dead and the
+       auto-center at zero while FFB kept working. */
+    if (g_mem_fd >= 0 && now - g_last_sample > 5.0 && now >= g_next_scan) {
+        g_next_scan = now + 1.0;
+        reset_lmu();
+    }
     if (g_mem_fd < 0) {
-        double now = now_s();
         if (now < g_next_scan) return 0;
         g_next_scan = now + 1.0;
         if (find_lmu() < 0) return 0;
+        g_last_sample = now;
     }
 
     unsigned char t[TELEM_STRIDE];
     if (!read_player(t)) return 0;
+    g_last_sample = now;
 
     double vx = rd(t, 184), vy = rd(t, 192), vz = rd(t, 200);
     out->speed = sqrt(vx * vx + vy * vy + vz * vz);

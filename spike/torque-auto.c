@@ -4,7 +4,10 @@
 #include <stdint.h>
 #include <string.h>
 #include <errno.h>
+#include <dirent.h>
 #include <fcntl.h>
+#include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 #include <signal.h>
 #include <poll.h>
@@ -74,6 +77,7 @@ static int g_ac_base;
 static double g_prev_speed = -1;
 static double g_telem_speed, g_telem_mag;
 static int g_telem_valid;
+static int g_game_present;
 /* Fast telemetry path for the GUI.
 
    The status line at the bottom of the loop is written once every two
@@ -539,6 +543,42 @@ static void traction_apply(int mag, int sign) {
  * the spring-style auto-center never moved the wheel. A constant force that we
  * re-upload from the current steering position is rendered by the wheel, so it
  * is the default. */
+/* Is LMU running? Checked at most once a second: the control loop runs at
+   100 Hz and a /proc scan on every tick is a stutter, not a diagnostic.
+
+   Auto-center used to be gated on a fresh telemetry sample alone, and one
+   missed read started a 250 ms fade-out. Anything that interrupts the shared
+   memory for a moment - track load, a plugin reload, the game pausing, a
+   mapping that has not been replaced yet - therefore took the centring force
+   away while the game's own torque kept arriving through the proxy: full FFB,
+   no auto-center. While the game process is there the force stays on; the
+   fade keeps its original job, which is the wheel being left alone after LMU
+   has closed. */
+static int game_present(void) {
+    DIR *d = opendir("/proc");
+    if (!d) return 0;
+    struct dirent *de;
+    int found = 0;
+    while (!found && (de = readdir(d))) {
+        const char *name = de->d_name;
+        if (!name[0] || strspn(name, "0123456789") != strlen(name)) continue;
+        int pid = atoi(name);
+        if (pid <= 0) continue;
+        char path[64];
+        snprintf(path, sizeof path, "/proc/%d/comm", pid);
+        int cf = open(path, O_RDONLY | O_CLOEXEC);
+        if (cf < 0) continue;
+        char comm[64] = { 0 };
+        ssize_t n = read(cf, comm, sizeof comm - 1);
+        close(cf);
+        if (n > 0 && (strncmp(comm, "Le Mans Ultimat", 15) == 0 ||
+                      strncmp(comm, "PluginsAdapter", 14) == 0))
+            found = 1;
+    }
+    closedir(d);
+    return found;
+}
+
 static void update_constant(double ac, double damp, int live) {
     if (g_const_id < 0) return;
     /* Ask the kernel for the steering position instead of trusting the last
@@ -1363,12 +1403,14 @@ int main(void) {
         telemetry_snapshot_write(g_telem_speed * 3.6, g_telem_mag, g_abs_x,
                                  g_telem_valid);
         if (now - g_last_autocenter > 1.0) {
+            g_game_present = game_present();
             disable_hardware_autocenter();
             set_gain(g_gain);
             g_last_autocenter = now;
         }
         if (g_const_id >= 0 && now - g_last_update > 0.01) {
-            update_constant(g_autocenter, g_damper, g_telem_valid);
+            update_constant(g_autocenter, g_damper,
+                            g_telem_valid || g_game_present);
             g_last_update = now;
         }
         if (now - g_last_log > 2.0) {
